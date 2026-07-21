@@ -1,0 +1,18 @@
+stages:
+  - validate
+  - deploy-dev
+  - deploy-prod
+
+variables:
+  PIPELINE_ENV_DEV: "dev"
+  PIPELINE_ENV_PROD: "prod"
+  GCP_PROJECT_DEV: "my-gcp-project-dev"
+  GCP_PROJECT_PROD: "my-gcp-project-prod"
+  TF_VERSION: "1.7.0"
+  DBT_VERSION: "1.7.*"
+  PYTHON_VERSION: "3.11"
+
+include:
+  - local: 'ci/validate.gitlab-ci.yml'
+  - local: 'ci/deploy-dev.gitlab-ci.yml'
+  - local: 'ci/deploy-prod.gitlab-ci.yml'

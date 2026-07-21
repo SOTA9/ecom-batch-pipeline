@@ -1,0 +1,75 @@
+# ci/deploy-dev.gitlab-ci.yml
+# Auto-deploys to the dev GCP project on every push to `main`. No approval
+# gate — dev is meant to move fast and be disposable. Uses a GitLab
+# `environment: dev` so deploy history is visible under
+# Deployments -> Environments in the GitLab UI.
+
+deploy-infra-dev:
+  image: hashicorp/terraform:1.7.0
+  stage: deploy-dev
+  environment:
+    name: dev
+    on_stop: null
+  variables:
+    GOOGLE_APPLICATION_CREDENTIALS: /tmp/dev-sa.json
+  before_script:
+    - echo "$GCP_SA_KEY_DEV" > /tmp/dev-sa.json
+  script:
+    - cd infrastructure
+    - terraform init -backend-config=environments/dev.backend.hcl
+    - terraform apply -var-file=environments/dev.tfvars -auto-approve
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+
+deploy-dbt-dev:
+  image: python:3.11-slim
+  stage: deploy-dev
+  needs: ["deploy-infra-dev"]
+  environment:
+    name: dev
+  variables:
+    PIPELINE_ENV: $PIPELINE_ENV_DEV
+    GCP_PROJECT: $GCP_PROJECT_DEV
+    GOOGLE_APPLICATION_CREDENTIALS: /tmp/dev-sa.json
+  before_script:
+    - echo "$GCP_SA_KEY_DEV" > /tmp/dev-sa.json
+    - pip install --quiet dbt-bigquery==$DBT_VERSION
+    - apt-get update -qq && apt-get install -y -qq curl python3-pip
+    - curl -sSL https://sdk.cloud.google.com | bash > /dev/null
+    - export PATH=$PATH:/root/google-cloud-sdk/bin
+    - gcloud auth activate-service-account --key-file=/tmp/dev-sa.json
+  script:
+    - bq query --use_legacy_sql=false --project_id=$GCP_PROJECT < ingestion/sql/bronze_ddl.sql
+    - cd dbt && dbt deps
+    - dbt seed --target dev
+    - dbt run --target dev --fail-fast
+    - dbt test --target dev
+  artifacts:
+    paths:
+      - dbt/target/manifest.json
+    expire_in: 30 days
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'
+
+sync-orchestration-dev:
+  image: google/cloud-sdk:slim
+  stage: deploy-dev
+  needs: ["deploy-infra-dev"]
+  environment:
+    name: dev
+  before_script:
+    - echo "$GCP_SA_KEY_DEV" > /tmp/dev-sa.json
+    - gcloud auth activate-service-account --key-file=/tmp/dev-sa.json
+  script:
+    - apt-get update -qq && apt-get install -y -qq unzip
+    - curl -sSL https://releases.hashicorp.com/terraform/$TF_VERSION/terraform_${TF_VERSION}_linux_amd64.zip -o tf.zip
+    - unzip -q tf.zip && mv terraform /usr/local/bin/
+    - cd infrastructure
+    - terraform init -backend-config=environments/dev.backend.hcl
+    - COMPOSER_PREFIX=$(terraform output -raw composer_dag_gcs_prefix)
+    - cd ..
+    - gsutil -m rsync -r -d orchestration/dags "$COMPOSER_PREFIX"
+    - gsutil -m rsync -r -d dbt "$COMPOSER_PREFIX/dbt"
+    - gsutil -m rsync -r -d ingestion "$COMPOSER_PREFIX/ingestion"
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'

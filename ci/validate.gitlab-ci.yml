@@ -1,0 +1,98 @@
+# ci/validate.gitlab-ci.yml
+# Runs on every MR and every branch push. Never touches prod. Equivalent
+# of the old GitHub Actions `ci.yml` — lint, unit test, dbt validate,
+# terraform plan-only.
+
+.python_base:
+  image: python:3.11-slim
+  before_script:
+    - pip install --quiet --upgrade pip
+
+lint:
+  extends: .python_base
+  stage: validate
+  script:
+    - pip install --quiet -r ingestion/requirements.txt
+    - pip install --quiet ruff
+    - ruff check ingestion/ monitoring/ orchestration/dags/ tests/
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH'
+
+unit-test:
+  extends: .python_base
+  stage: validate
+  script:
+    - pip install --quiet -r ingestion/requirements.txt
+    - pip install --quiet pytest
+    - PYTHONPATH=. pytest tests/ -v --junitxml=report.xml
+  artifacts:
+    when: always
+    reports:
+      junit: report.xml
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH'
+
+dbt-build-dev:
+  extends: .python_base
+  stage: validate
+  needs: ["unit-test"]
+  variables:
+    PIPELINE_ENV: $PIPELINE_ENV_DEV
+    GCP_PROJECT: $GCP_PROJECT_DEV
+  script:
+    - pip install --quiet dbt-bigquery==$DBT_VERSION
+    - echo "$GCP_SA_KEY_DEV" > /tmp/dev-sa.json
+    - export GOOGLE_APPLICATION_CREDENTIALS=/tmp/dev-sa.json
+    - cd dbt && dbt deps
+    - dbt parse --target dev
+    - dbt compile --target dev
+    - dbt build --target dev --fail-fast
+  artifacts:
+    paths:
+      - dbt/target/manifest.json
+    expire_in: 30 days
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH == "main"'
+
+terraform-plan-dev:
+  image: hashicorp/terraform:1.7.0
+  stage: validate
+  variables:
+    GOOGLE_APPLICATION_CREDENTIALS: /tmp/dev-sa.json
+  before_script:
+    - echo "$GCP_SA_KEY_DEV" > /tmp/dev-sa.json
+  script:
+    - cd infrastructure
+    - terraform init -backend-config=environments/dev.backend.hcl
+    - terraform plan -var-file=environments/dev.tfvars -out=tfplan-dev
+  artifacts:
+    paths:
+      - infrastructure/tfplan-dev
+    expire_in: 7 days
+  rules:
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_BRANCH'
+
+terraform-plan-prod:
+  image: hashicorp/terraform:1.7.0
+  stage: validate
+  variables:
+    GOOGLE_APPLICATION_CREDENTIALS: /tmp/prod-sa.json
+  before_script:
+    - echo "$GCP_SA_KEY_PROD" > /tmp/prod-sa.json
+  script:
+    - cd infrastructure
+    - terraform init -backend-config=environments/prod.backend.hcl
+    - terraform plan -var-file=environments/prod.tfvars -out=tfplan-prod
+  artifacts:
+    paths:
+      - infrastructure/tfplan-prod
+    expire_in: 7 days
+  rules:
+    # Prod plan is reviewable on every MR (so reviewers see the blast
+    # radius before merge) but never auto-applies here.
+    - if: '$CI_PIPELINE_SOURCE == "merge_request_event"'
+    - if: '$CI_COMMIT_TAG'

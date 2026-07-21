@@ -1,0 +1,9 @@
+payment_method,display_name
+credit_card,Credit Card
+debit_card,Debit Card
+paypal,PayPal
+apple_pay,Apple Pay
+google_pay,Google Pay
+crypto,Cryptocurrency
+gift_card,Gift Card
+bank_transfer,Bank Transfer

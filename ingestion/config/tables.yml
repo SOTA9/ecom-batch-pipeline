@@ -1,0 +1,111 @@
+# Add a new source table here and it is automatically:
+#   - extracted incrementally via watermark
+#   - landed to GCS as partitioned Parquet
+#   - loaded (APPEND) into its Bronze BigQuery table
+#   - registered in the watermark control table
+#
+# No Python code changes required for a new table of a type already supported
+# (jdbc_incremental, jdbc_full, api_incremental).
+
+
+source_connections:
+  prod_postgres:
+    type: postgres
+    secret_name: projects/${PROJECT_ID}/secrets/prod-pg-conn/versions/latest
+    extraction_role: readonly_replica   # NEVER hit the primary write node, it will slow the prod db
+                                        # If company does not have replica use primary but run
+                                        # on off-peak periods to not slow down the app db
+tables:
+  orders:
+    connection: prod_postgres
+    source_schema: public
+    extraction_mode: incremental
+    watermark_column: updated_at
+    primary_key: id
+    batch_size_rows: 200000               # server-side pagination chunk
+    target_bronze_table: raw_ecommerce.raw_postgres_orders
+    gcs_path_prefix: batch/orders
+    sla_minutes: 45
+    pii_columns: []
+
+  order_items:
+    connection: prod_postgres
+    source_schema: public
+    extraction_mode: incremental
+    watermark_column: updated_at
+    primary_key: id
+    batch_size_rows: 200000
+    target_bronze_table: raw_ecommerce.raw_postgres_order_items
+    gcs_path_prefix: batch/order_items
+    sla_minutes: 45
+    pii_columns: []
+
+  customers:
+    connection: prod_postgres
+    source_schema: public
+    extraction_mode: incremental
+    watermark_column: updated_at
+    primary_key: id
+    batch_size_rows: 100000
+    target_bronze_table: raw_ecommerce.raw_postgres_customers
+    gcs_path_prefix: batch/customers
+    sla_minutes: 45
+    pii_columns: [email, full_name, phone]   # masked/handled specially in Silver
+
+  products:
+    connection: prod_postgres
+    source_schema: public
+    extraction_mode: incremental
+    watermark_column: updated_at
+    primary_key: id
+    batch_size_rows: 50000
+    target_bronze_table: raw_ecommerce.raw_postgres_products
+    gcs_path_prefix: batch/products
+    sla_minutes: 60
+    pii_columns: []
+
+  product_categories:
+    connection: prod_postgres
+    source_schema: public
+    extraction_mode: full                 # small dimension, full snapshot each run is cheap
+    watermark_column: null
+    primary_key: id
+    batch_size_rows: 10000
+    target_bronze_table: raw_ecommerce.raw_postgres_product_categories
+    gcs_path_prefix: batch/product_categories
+    sla_minutes: 60
+
+  addresses:
+    connection: prod_postgres
+    source_schema: public
+    extraction_mode: incremental
+    watermark_column: updated_at
+    primary_key: id
+    batch_size_rows: 100000
+    target_bronze_table: raw_ecommerce.raw_postgres_addresses
+    gcs_path_prefix: batch/addresses
+    sla_minutes: 60
+
+  reviews:
+    connection: prod_postgres
+    source_schema: public
+    extraction_mode: incremental
+    watermark_column: created_at          # reviews are immutable once created
+    primary_key: id
+    batch_size_rows: 100000
+    target_bronze_table: raw_ecommerce.raw_postgres_reviews
+    gcs_path_prefix: batch/reviews
+    sla_minutes: 90
+
+
+# Environment-scoped resource naming (no hardcoded values anywhere in code)
+
+environments:
+  dev:
+    gcs_bucket_raw: ecom-raw-dev
+    gcs_bucket_archive: ecom-archive-dev
+    bq_project: my-gcp-project-dev
+  prod:
+    gcs_bucket_raw: ecom-raw-prod
+    gcs_bucket_archive: ecom-archive-prod
+    bq_project: my-gcp-project-prod

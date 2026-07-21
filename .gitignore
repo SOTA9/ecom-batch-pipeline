@@ -1,0 +1,18 @@
+__pycache__/
+*.pyc
+.dbt/
+dbt/target/
+dbt/dbt_packages/
+dbt/logs/
+*.tfstate
+*.tfstate.backup
+.terraform/
+.terraform.lock.hcl
+# dbt/profiles.yml IS committed (env-var driven, no secrets) — do not ignore it.
+# Only ignore a personal local override placed outside the repo's dbt/ folder:
+/local_profiles.yml
+*.env
+.venv/
+venv/
+.DS_Store
+.idea/

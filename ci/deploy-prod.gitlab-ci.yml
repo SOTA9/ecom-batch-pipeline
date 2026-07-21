@@ -1,0 +1,112 @@
+# ci/deploy-prod.gitlab-ci.yml
+# Runs only on version tags (v1.2.3). The first job is a `when: manual`
+# job tied to a GitLab *Protected Environment* — configure this under
+# Settings -> CI/CD -> Protected Environments, restricting who can deploy
+# to `production` (e.g. only the "release-managers" group), and, on
+# GitLab Premium/Ultimate, add "Required approvals" so a specific person
+# must click Approve before the job can even be run. This is GitLab's
+# equivalent of GitHub's Environment required-reviewer gate.
+#
+# On GitLab Free, the Protected Environment's deploy-permission
+# restriction (who is *allowed* to click "Run") is itself the gate —
+# combine with branch/tag protection so only authorized users can trigger
+# a tag pipeline in the first place.
+
+approve-prod-deploy:
+  stage: deploy-prod
+  image: alpine:3.19
+  environment:
+    name: production
+    # action: prepare  -- optional in newer GitLab versions to model this
+    # purely as an approval checkpoint with no deployment side effect.
+  script:
+    - echo "Production deployment approved by $GITLAB_USER_LOGIN for $CI_COMMIT_TAG"
+  when: manual
+  allow_failure: false
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/'
+
+deploy-infra-prod:
+  image: hashicorp/terraform:1.7.0
+  stage: deploy-prod
+  needs: ["approve-prod-deploy"]
+  environment:
+    name: production
+  variables:
+    GOOGLE_APPLICATION_CREDENTIALS: /tmp/prod-sa.json
+  before_script:
+    - echo "$GCP_SA_KEY_PROD" > /tmp/prod-sa.json
+  script:
+    - cd infrastructure
+    - terraform init -backend-config=environments/prod.backend.hcl
+    - terraform plan -var-file=environments/prod.tfvars -out=tfplan-prod
+    - terraform apply tfplan-prod
+  artifacts:
+    paths:
+      - infrastructure/tfplan-prod
+    expire_in: 90 days   # audit trail for compliance review
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/'
+
+deploy-dbt-prod:
+  image: python:3.11-slim
+  stage: deploy-prod
+  needs: ["deploy-infra-prod"]
+  environment:
+    name: production
+  variables:
+    PIPELINE_ENV: $PIPELINE_ENV_PROD
+    GCP_PROJECT: $GCP_PROJECT_PROD
+    GOOGLE_APPLICATION_CREDENTIALS: /tmp/prod-sa.json
+  before_script:
+    - echo "$GCP_SA_KEY_PROD" > /tmp/prod-sa.json
+    - pip install --quiet dbt-bigquery==$DBT_VERSION
+    - apt-get update -qq && apt-get install -y -qq curl
+    - curl -sSL https://sdk.cloud.google.com | bash > /dev/null
+    - export PATH=$PATH:/root/google-cloud-sdk/bin
+    - gcloud auth activate-service-account --key-file=/tmp/prod-sa.json
+  script:
+    - bq query --use_legacy_sql=false --project_id=$GCP_PROJECT < ingestion/sql/bronze_ddl.sql
+    - cd dbt && dbt deps
+    - dbt seed --target prod
+    - dbt run --target prod --fail-fast
+    - dbt test --target prod
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/'
+
+sync-orchestration-prod:
+  image: google/cloud-sdk:slim
+  stage: deploy-prod
+  needs: ["deploy-infra-prod"]
+  environment:
+    name: production
+  before_script:
+    - echo "$GCP_SA_KEY_PROD" > /tmp/prod-sa.json
+    - gcloud auth activate-service-account --key-file=/tmp/prod-sa.json
+  script:
+    - apt-get update -qq && apt-get install -y -qq unzip curl
+    - curl -sSL https://releases.hashicorp.com/terraform/$TF_VERSION/terraform_${TF_VERSION}_linux_amd64.zip -o tf.zip
+    - unzip -q tf.zip && mv terraform /usr/local/bin/
+    - cd infrastructure
+    - terraform init -backend-config=environments/prod.backend.hcl
+    - COMPOSER_PREFIX=$(terraform output -raw composer_dag_gcs_prefix)
+    - cd ..
+    - gsutil -m rsync -r -d orchestration/dags "$COMPOSER_PREFIX"
+    - gsutil -m rsync -r -d dbt "$COMPOSER_PREFIX/dbt"
+    - gsutil -m rsync -r -d ingestion "$COMPOSER_PREFIX/ingestion"
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/'
+
+notify-slack-prod:
+  stage: deploy-prod
+  image: alpine:3.19
+  needs: ["deploy-dbt-prod", "sync-orchestration-prod"]
+  before_script:
+    - apk add --no-cache curl
+  script:
+    - >
+      curl -X POST -H 'Content-type: application/json'
+      --data "{\"text\":\":rocket: Prod deploy succeeded — ${CI_COMMIT_TAG} by ${GITLAB_USER_LOGIN}\"}"
+      "$SLACK_WEBHOOK_PROD"
+  rules:
+    - if: '$CI_COMMIT_TAG =~ /^v\d+\.\d+\.\d+$/'

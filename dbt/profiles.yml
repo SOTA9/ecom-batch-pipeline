@@ -1,0 +1,24 @@
+ecom_batch_medallion:
+  target: "{{ env_var('PIPELINE_ENV', 'dev') }}"
+  outputs:
+    dev:
+      type: bigquery
+      method: oauth
+      project: "{{ env_var('GCP_PROJECT') }}"
+      dataset: staging_ecommerce
+      location: "{{ env_var('BQ_LOCATION', 'US') }}"
+      threads: 8
+      priority: interactive
+      job_execution_timeout_seconds: 1800
+      maximum_bytes_billed: 500000000000   # 500GB safety cap per query, cost control
+
+    prod:
+      type: bigquery
+      method: oauth
+      project: "{{ env_var('GCP_PROJECT') }}"
+      dataset: staging_ecommerce
+      location: "{{ env_var('BQ_LOCATION', 'US') }}"
+      threads: 16
+      priority: batch                       # batch priority queue = cheaper, non-urgent
+      job_execution_timeout_seconds: 3600
+      maximum_bytes_billed: 2000000000000   # 2TB safety cap per query
