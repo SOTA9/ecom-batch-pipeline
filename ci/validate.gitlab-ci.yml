@@ -1,4 +1,3 @@
-# ci/validate.gitlab-ci.yml
 # Runs on every MR and every branch push. Never touches prod. Equivalent
 # of the old GitHub Actions `ci.yml` — lint, unit test, dbt validate,
 # terraform plan-only.

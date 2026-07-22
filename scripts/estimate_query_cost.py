@@ -1,6 +1,4 @@
 """
-estimate_query_cost.py
-========================
 Cost-control helper: dry-runs a SQL file against BigQuery and reports bytes
 scanned + estimated cost, without executing or billing for the query.
 Use before adding any new heavy model or ad hoc analysis query.
@@ -36,7 +34,7 @@ def estimate(sql_path: str) -> None:
     print(f"Estimated cost: ${est_cost:,.4f} (at ${ON_DEMAND_USD_PER_TB}/TB)")
 
     if gb_scanned > 100:
-        print("\n⚠️  This query scans >100GB — confirm partition/cluster "
+        print("\n⚠️  This query scans >100GB  confirm partition/cluster "
               "filters are present before running in prod.")
 
 

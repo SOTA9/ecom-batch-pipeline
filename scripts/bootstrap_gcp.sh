@@ -1,6 +1,4 @@
 #!/usr/bin/env bash
-# scripts/bootstrap_gcp.sh
-# =========================
 # ONE-TIME, PER-ENVIRONMENT bootstrap. Run this manually, once, by a human
 # with project-owner rights, BEFORE the first `terraform apply` and BEFORE
 # the first CI pipeline run. Terraform cannot create the bucket that holds
@@ -85,7 +83,7 @@ do
 done
 
 echo "--> Generating a deploy key for ${SA_EMAIL}"
-echo "    ⚠️  Store this in your CI/CD system's MASKED, PROTECTED variable"
+echo "      Store this in your CI/CD system's MASKED, PROTECTED variable"
 echo "    (e.g. GitLab: Settings -> CI/CD -> Variables -> GCP_SA_KEY_${ENV^^})"
 echo "    then DELETE the local file. Never commit this key."
 gcloud iam service-accounts keys create "${KEY_OUTPUT_PATH}" \

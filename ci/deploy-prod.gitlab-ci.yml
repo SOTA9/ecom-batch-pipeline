@@ -1,4 +1,3 @@
-# ci/deploy-prod.gitlab-ci.yml
 # Runs only on version tags (v1.2.3). The first job is a `when: manual`
 # job tied to a GitLab *Protected Environment* — configure this under
 # Settings -> CI/CD -> Protected Environments, restricting who can deploy

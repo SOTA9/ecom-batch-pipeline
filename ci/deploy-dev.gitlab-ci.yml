@@ -1,4 +1,3 @@
-# ci/deploy-dev.gitlab-ci.yml
 # Auto-deploys to the dev GCP project on every push to `main`. No approval
 # gate — dev is meant to move fast and be disposable. Uses a GitLab
 # `environment: dev` so deploy history is visible under

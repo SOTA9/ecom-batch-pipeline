@@ -1,6 +1,4 @@
 """
-tests/test_settings.py
-========================
 Tests the environment/config loading contract: settings must fail loudly
 if PIPELINE_ENV is missing (never silently default to prod), and must
 correctly resolve table configs from tables.yml.
@@ -14,7 +12,7 @@ from ingestion.config import settings as settings_module
 
 @pytest.fixture(autouse=True)
 def _clear_settings_cache():
-    """get_settings()/get_tables_config() are lru_cache'd — reset between tests."""
+    """get_settings()/get_tables_config() are lru_cache'd reset between tests."""
     settings_module.get_settings.cache_clear()
     settings_module.get_tables_config.cache_clear()
     yield

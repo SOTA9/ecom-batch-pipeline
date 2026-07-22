@@ -1,6 +1,4 @@
 """
-tests/test_base_extractor.py
-==============================
 Pure unit tests for BaseExtractor's metadata/hash logic — no GCP
 credentials or network calls required, so this runs in CI on every PR.
 """
