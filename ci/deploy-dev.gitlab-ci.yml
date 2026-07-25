@@ -72,3 +72,23 @@ sync-orchestration-dev:
     - gsutil -m rsync -r -d ingestion "$COMPOSER_PREFIX/ingestion"
   rules:
     - if: '$CI_COMMIT_BRANCH == "main"'
+
+# Mirrors looker/ to the standalone git repo the Looker dev project is
+# Git-connected to (see scripts/sync_looker_repo.sh for why a separate
+# repo is required), then forces a deploy + validates via the Looker API.
+# Runs after dbt so the marts referenced by the LookML views/explores
+# already exist when Looker validates against them.
+deploy-looker-dev:
+  image: python:3.11-slim
+  stage: deploy-dev
+  needs: ["deploy-dbt-dev"]
+  environment:
+    name: dev
+  before_script:
+    - apt-get update -qq && apt-get install -y -qq git rsync
+    - pip install --quiet -r scripts/requirements-looker.txt
+  script:
+    - ./scripts/sync_looker_repo.sh dev
+    - python scripts/deploy_looker.py --env dev
+  rules:
+    - if: '$CI_COMMIT_BRANCH == "main"'

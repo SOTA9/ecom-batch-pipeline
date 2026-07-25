@@ -57,8 +57,13 @@ def run_table_extraction(table_name: str) -> dict:
     logger.info(f"[{table_name}] extracting since watermark={watermark.last_watermark}")
 
     # Extractor selection (Postgres Extractor)
+    # Env-scoped secret name, matching infrastructure/secrets.tf
+    # ("ecom-pg-conn-dev" / "ecom-pg-conn-prod"). Previously hardcoded to
+    # "prod-pg-conn" here regardless of settings.env, which would have
+    # pointed dev extraction at a secret name that only exists (correctly
+    # named) in prod.
     conn_string = _resolve_connection_string(
-        f"projects/{settings.gcp_project}/secrets/prod-pg-conn/versions/latest"
+        f"projects/{settings.gcp_project}/secrets/ecom-pg-conn-{settings.env}/versions/latest"
     )
     extractor = PostgresExtractor(table_name, table_cfg, conn_string)
 

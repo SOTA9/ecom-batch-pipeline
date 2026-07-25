@@ -23,6 +23,7 @@ help:
 	@echo "  make estimate-cost FILE=path/to/query.sql   Dry-run cost estimate"
 	@echo "  make backfill-table TABLE=orders ENV=dev    Manually trigger one table's extraction"
 	@echo "  make dq-check ENV=dev     Run the DQ reconciliation suite manually"
+	@echo "  make deploy-looker ENV=dev   Manually sync + deploy LookML (dev only, prod via CI)"
 
 dev-setup:
 	pip install -r ingestion/requirements.txt
@@ -73,3 +74,10 @@ backfill-table:
 
 dq-check:
 	PIPELINE_ENV=$(ENV) GCP_PROJECT=$(PROJECT) PYTHONPATH=. python -c "from monitoring.reconciliation import run_all_checks; print(run_all_checks())"
+
+deploy-looker:
+	@if [ "$(ENV)" = "prod" ]; then \
+		echo "Refusing local Looker deploy against prod — push a tag and use ci/deploy-prod.gitlab-ci.yml"; exit 1; \
+	fi
+	./scripts/sync_looker_repo.sh $(ENV)
+	python scripts/deploy_looker.py --env $(ENV)

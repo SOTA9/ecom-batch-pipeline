@@ -11,7 +11,13 @@
 source_connections:
   prod_postgres:
     type: postgres
-    secret_name: projects/${PROJECT_ID}/secrets/prod-pg-conn/versions/latest
+    # Env-scoped to match infrastructure/secrets.tf (ecom-pg-conn-dev /
+    # ecom-pg-conn-prod). ${ENV} is substituted at runtime by
+    # ingestion/config/settings.py from the PIPELINE_ENV env var — see
+    # get_settings(). Previously hardcoded to "prod-pg-conn" in every
+    # environment; connection block is still named prod_postgres since it's
+    # the same source system, just resolved per-environment now.
+    secret_name: projects/${PROJECT_ID}/secrets/ecom-pg-conn-${ENV}/versions/latest
     extraction_role: readonly_replica   # NEVER hit the primary write node, it will slow the prod db
                                         # If company does not have replica use primary but run
                                         # on off-peak periods to not slow down the app db

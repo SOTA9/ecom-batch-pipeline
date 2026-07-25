@@ -1,11 +1,17 @@
 project_name: "ecom_batch_medallion"
 
-# One connection per environment, created in the Looker Admin > Connections
-# UI (or via the Looker API/Terraform looker provider) pointing at the
-# corresponding GCP project's BigQuery. Swap `connection:` in
-# models/ecommerce.model.lkml per deployment, or use Looker's Git
-# environment/branch-based deployment to point dev/staging users at
-# "bigquery_ecommerce_dev" and prod users at "bigquery_ecommerce_prod".
+# Deployed as TWO separate Looker projects (matches every other env split
+# in this repo — separate GCP projects, separate secrets, separate IAM
+# groups): "ecom_batch_medallion_dev" and "ecom_batch_medallion_prod".
+# Each is Git-connected to its own standalone repo, kept in sync with this
+# looker/ folder by CI — see:
+#   scripts/sync_looker_repo.sh   (mirrors looker/ -> the env's Looker repo)
+#   scripts/deploy_looker.py      (forces deploy + validates via Looker API)
+#   ci/deploy-dev.gitlab-ci.yml   -> deploy-looker-dev
+#   ci/deploy-prod.gitlab-ci.yml  -> deploy-looker-prod
+# One-time manual setup per environment (create the target repo, connect
+# it in Looker Admin > Projects, add the CI variables) is documented at
+# the top of scripts/sync_looker_repo.sh.
 
 constant: BQ_PROJECT_DEV {
   value: "my-gcp-project-dev"

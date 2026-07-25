@@ -1,4 +1,6 @@
-connection: "bigquery_ecommerce_prod"  # swap per-environment via LookML project env vars / Git branch config
+connection: "bigquery_ecommerce_prod"  # dev's copy has this swapped to bigquery_ecommerce_dev
+                                        # automatically by scripts/sync_looker_repo.sh during CI —
+                                        # this file is the prod source of truth, don't hand-edit per env
 
 include: "/views/*.view.lkml"
 

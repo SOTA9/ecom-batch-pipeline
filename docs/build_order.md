@@ -95,9 +95,28 @@ this is a go-live (not a from-empty dev sandbox).
 
 ## Phase 6 — BI (Looker)
 
-**End here:** connect Looker to the `analytics_ecommerce`/`marts_ecommerce`
-BigQuery datasets, push `looker/models/`, `looker/views/`, and
-`looker/dashboards/` to your Looker project's Git repo, and validate:
+**End here:** Looker deployment is now automated by CI (`deploy-looker-dev`
+in `ci/deploy-dev.gitlab-ci.yml`, `deploy-looker-prod` in
+`ci/deploy-prod.gitlab-ci.yml`) — every push to `main` (dev) or tagged,
+approved release (prod) mirrors `looker/` into that environment's
+Looker-connected repo and forces + validates a deploy via the Looker API.
+See `scripts/sync_looker_repo.sh` and `scripts/deploy_looker.py`.
+
+One-time manual setup, per environment (do this once, analogous to
+`scripts/bootstrap_gcp.sh`):
+1. Create two Looker projects: `ecom_batch_medallion_dev`,
+   `ecom_batch_medallion_prod`, each with its own BigQuery connection
+   (`bigquery_ecommerce_dev` / `bigquery_ecommerce_prod`).
+2. Create two empty git repos (e.g. `ecom-analytics-looker-dev`/`-prod`)
+   and connect each Looker project to its repo under Admin > Projects >
+   Git Repository.
+3. Add these masked/protected CI/CD variables in GitLab:
+   `LOOKER_BASE_URL`, `LOOKER_GIT_URL_DEV`/`_PROD`,
+   `LOOKER_GIT_TOKEN_DEV`/`_PROD`, `LOOKER_CLIENT_ID_DEV`/`_PROD`,
+   `LOOKER_CLIENT_SECRET_DEV`/`_PROD`, `LOOKER_PROJECT_ID_DEV`/`_PROD`
+   (values: the two project names from step 1).
+
+After that, validate per environment:
 - `Revenue Overview` and `Product Performance` dashboards render
 - Each dashboard's primary tile numbers match the corresponding row in
   `analytics_ecommerce.data_quality_log` for the same date

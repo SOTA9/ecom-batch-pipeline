@@ -19,9 +19,16 @@ resource "google_data_catalog_policy_tag" "pii_direct_identifier" {
 resource "google_data_catalog_policy_tag_iam_member" "pii_fine_grained_reader" {
   policy_tag = google_data_catalog_policy_tag.pii_direct_identifier.id
   role       = "roles/datacatalog.categoryFineGrainedReader"
-  member     = "group:pii-authorized-readers@${var.project_id}.iam.gserviceaccount.com"
-  # Replace with a real IAM group before applying in prod — this is a
-  # placeholder principal, not a functioning group by default.
+  # NOTE: the previous value ("...@${var.project_id}.iam.gserviceaccount.com")
+  # was invalid as well as a placeholder — that domain is reserved for
+  # service accounts, a Google Group can never live there. This must be a
+  # real Google Group email on your Workspace/Cloud Identity domain,
+  # scoped per environment so dev and prod have independent membership.
+  # Replace "acmeco.com" below with your actual org domain, and create the
+  # group itself in Google Groups / Cloud Identity before applying:
+  #   gcp-ecom-pii-readers-dev@acmeco.com   (Trust & Safety / Support - dev)
+  #   gcp-ecom-pii-readers-prod@acmeco.com  (Trust & Safety / Support - prod)
+  member = "group:gcp-${var.resource_prefix}-pii-readers-${var.env}@acmeco.com"
 }
 
 output "pii_policy_tag_id" {
