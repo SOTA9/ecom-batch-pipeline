@@ -59,6 +59,36 @@ CSV/JSON before any tiering discount is even applied.
   concern (egress from Cloud SQL to Composer is typically free within the
   same region — verify for your topology).
 
+## Looker — BI-layer cost control
+
+Looker fires a live BigQuery query per Explore/dashboard interaction unless
+it's served from cache, so the same partition/clustering discipline used
+elsewhere in this repo has to be mirrored in LookML, not just in dbt/BigQuery.
+
+- **`datagroup` tied to the pipeline, not a clock**: `ecom_gold_default` in
+  `models/ecommerce.model.lkml` uses `sql_trigger` against
+  `data_quality_log.check_run_at` with `max_cache_age: "26 hours"` — Looker
+  only re-queries BigQuery after the Gold DAG has actually landed new data,
+  not on a fixed schedule that might run before or long after the real
+  refresh.
+- **Explores default to pre-aggregated Marts**: `mart_daily_revenue`,
+  `mart_customer_ltv`, `mart_product_performance`, etc. read the dbt Gold
+  Marts tables directly — no Looker PDTs/`aggregate_table` blocks are needed
+  since that rollup already happened once in dbt rather than being
+  recomputed per-viewer.
+- **`always_filter` on raw fact explores**: `fct_orders` is the one explore
+  backed by an unaggregated fact table. It carries
+  `always_filter: { filters: [fct_orders.order_date: "90 days"] }` so an
+  analyst poking around in Explore can't trigger a full-history scan by
+  accident — this is the LookML-side mirror of `require_partition_filter =
+  true` on Bronze in BigQuery.
+- **Dashboard filter `listen` blocks must reference their own tile's
+  explore.** A tile on `fct_orders` listening to a field that belongs to
+  `mart_daily_revenue` silently fails to restrict that tile's query —
+  the filter looks wired up in the dashboard but the underlying query runs
+  unfiltered every load. Double-check every `listen:` maps to a field on
+  the same `explore:` as its element when adding new tiles.
+
 ## Decision checklist before adding a new heavy query/model
 
 1. Does it filter on the partition column? If not, add one or reconsider

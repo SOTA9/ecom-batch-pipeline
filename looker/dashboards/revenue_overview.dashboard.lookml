@@ -75,7 +75,7 @@
     type: single_value
     fields: [fct_orders.cancellation_rate]
     listen:
-      date_filter: mart_daily_revenue.order_date
+      date_filter: fct_orders.order_date
     row: 12
     col: 4
     width: 4

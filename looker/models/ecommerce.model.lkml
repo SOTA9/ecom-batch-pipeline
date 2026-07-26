@@ -18,6 +18,19 @@ explore: fct_orders {
   label: "Orders"
   description: "Order-grain fact. Start here for revenue, AOV, cancellation rate."
 
+  # Cost guardrail: fct_orders is the raw, unaggregated fact — unlike the
+  # mart_* explores it is NOT pre-aggregated, so an unfiltered ad hoc Explore
+  # here scans the entire order history. This mirrors require_partition_filter
+  # = true already enforced on Bronze at the BigQuery layer (see
+  # infrastructure/bigquery.tf and docs/cost_optimization.md) — Looker gets
+  # the same discipline so analysts can't bypass it from the Explore UI.
+  # Dashboard tiles that listen to their own date filter (e.g.
+  # revenue_overview's date_filter -> fct_orders.order_date) override this
+  # default with the user-selected range.
+  always_filter: {
+    filters: [fct_orders.order_date: "90 days"]
+  }
+
   join: dim_customer {
     type: left_outer
     relationship: many_to_one
